@@ -54,8 +54,57 @@ describe('buildGuestMessagePreview', () => {
       includeRules: false,
     });
 
-    assert.doesNotMatch(preview.body, /W załączniku przesyłamy regulamin obiektu/);
+    assert.doesNotMatch(preview.body, /Poniżej przesyłamy regulamin obiektu/);
     assert.doesNotMatch(preview.body, /Regulamin testowy/);
+  });
+
+  test('includes rules text and attachment sentence only when rules option is enabled', () => {
+    const types = [
+      'deposit_request',
+      'deposit_received_confirmation',
+      'booking_confirmation',
+      'custom_message',
+    ];
+
+    types.forEach((type) => {
+      const withRules = buildGuestMessagePreview(reservation, {
+        type,
+        includeRules: true,
+      });
+      const withoutRules = buildGuestMessagePreview(reservation, {
+        type,
+        includeRules: false,
+      });
+
+      assert.match(withRules.body, /Poniżej przesyłamy regulamin obiektu/);
+      assert.match(withRules.body, /Regulamin testowy/);
+      assert.doesNotMatch(withoutRules.body, /Poniżej przesyłamy regulamin obiektu/);
+      assert.doesNotMatch(withoutRules.body, /Regulamin testowy/);
+    });
+  });
+
+  test('defaults rules option only for deposit request', () => {
+    const depositRequestPreview = buildGuestMessagePreview(reservation, {
+      type: 'deposit_request',
+    });
+    const depositReceivedPreview = buildGuestMessagePreview(reservation, {
+      type: 'deposit_received_confirmation',
+    });
+    const bookingConfirmationPreview = buildGuestMessagePreview(reservation, {
+      type: 'booking_confirmation',
+    });
+    const customMessagePreview = buildGuestMessagePreview(reservation, {
+      type: 'custom_message',
+    });
+
+    assert.equal(depositRequestPreview.options.includeRules, true);
+    assert.match(depositRequestPreview.body, /Regulamin testowy/);
+    assert.equal(depositReceivedPreview.options.includeRules, false);
+    assert.doesNotMatch(depositReceivedPreview.body, /Regulamin testowy/);
+    assert.equal(bookingConfirmationPreview.options.includeRules, false);
+    assert.doesNotMatch(bookingConfirmationPreview.body, /Regulamin testowy/);
+    assert.equal(customMessagePreview.options.includeRules, false);
+    assert.doesNotMatch(customMessagePreview.body, /Regulamin testowy/);
   });
 
   test('builds English draft when language is English', () => {

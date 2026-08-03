@@ -39,7 +39,7 @@ const COPY = {
     paymentAccount: (value) => `Numer konta: ${value}`,
     transferTitle: (value) => `Tytuł przelewu: ${value}`,
     rulesAttachment:
-      'W załączniku przesyłamy regulamin obiektu. Prosimy o zapoznanie się z nim przed dokonaniem wpłaty.',
+      'Poniżej przesyłamy regulamin obiektu. Prosimy o zapoznanie się z nim przed dokonaniem wpłaty.',
     depositAfterPayment: 'Po zaksięgowaniu zaliczki wyślemy potwierdzenie rezerwacji.',
     thanksDeposit: 'dziękujemy za dokonanie wpłaty zaliczki.',
     reservationConfirmed: (propertyName) => `Rezerwacja w obiekcie ${propertyName} jest potwierdzona.`,
@@ -87,7 +87,7 @@ const COPY = {
     paymentRecipient: (value) => `Recipient: ${value}`,
     paymentAccount: (value) => `Account / IBAN: ${value}`,
     transferTitle: (value) => `Transfer title: ${value}`,
-    rulesAttachment: 'We are attaching the property rules. Please read them before making the payment.',
+    rulesAttachment: 'Below we include the property rules. Please read them before making the payment.',
     depositAfterPayment: 'After the deposit is booked, we will send the reservation confirmation.',
     thanksDeposit: 'thank you for paying the deposit.',
     reservationConfirmed: (propertyName) => `Your reservation at ${propertyName} is confirmed.`,
@@ -313,7 +313,7 @@ function buildDraftByType(type, context, text, options = {}) {
   if (type === 'custom_message') {
     return {
       subject: '',
-      body: '',
+      body: options.includeRules ? text.rulesAttachment : '',
       includeSummary: false,
     };
   }
@@ -350,6 +350,8 @@ function buildDraftByType(type, context, text, options = {}) {
         '',
         text.reservationConfirmed(context.propertyName),
         '',
+        options.includeRules ? text.rulesAttachment : null,
+        options.includeRules ? '' : null,
         text.paymentSummary,
         text.totalPrice(context.totalPrice),
         text.depositPaid(context.depositAmount),
@@ -370,6 +372,8 @@ function buildDraftByType(type, context, text, options = {}) {
       '',
       text.bookingConfirmed(context.propertyName),
       '',
+      options.includeRules ? text.rulesAttachment : null,
+      options.includeRules ? '' : null,
       text.paymentSummary,
       text.totalPrice(context.totalPrice),
       text.deposit(context.depositAmount),
