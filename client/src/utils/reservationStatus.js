@@ -20,8 +20,8 @@ export const RESERVATION_STATUS_META = {
   },
   in_progress: {
     labelKey: 'reservationStatus.inProgress',
-    background: '#33B4AC',
-    color: '#073C3A',
+    background: '#72C09E',
+    color: '#000000',
   },
   past: {
     labelKey: 'reservationStatus.past',

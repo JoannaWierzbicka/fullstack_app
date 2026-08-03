@@ -47,6 +47,7 @@ const DEFAULT_FORM_VALUES = {
   property_id: '',
   room_id: '',
   nightly_rate: '',
+  total_price: '',
   deposit_amount: '',
   notes: '',
   adults: '',
@@ -168,6 +169,30 @@ const computeAutomaticTotalPrice = (values) => {
   return formatDecimalForInput(nightlyRate * nights);
 };
 
+const computeAutomaticNightlyRate = (values) => {
+  const nights = calculateNumberOfNights(values.start_date, values.end_date);
+  if (!nights) return '';
+
+  const totalPrice = parseDecimalInput(values.total_price);
+  if (totalPrice === null || Number.isNaN(totalPrice) || totalPrice < 0) return '';
+
+  return formatDecimalForInput(totalPrice / nights);
+};
+
+const syncCompatiblePriceFields = (values, source) => {
+  if (source === 'total_price') {
+    return {
+      ...values,
+      nightly_rate: computeAutomaticNightlyRate(values),
+    };
+  }
+
+  return {
+    ...values,
+    total_price: computeAutomaticTotalPrice(values),
+  };
+};
+
 const computeRemainingAmount = (totalPrice, depositAmount) =>
   formatDecimalForInput(resolveSafeAmount(totalPrice) - resolveSafeAmount(depositAmount));
 
@@ -270,8 +295,26 @@ const deriveNightlyRateFromStoredTotal = (values = {}) => {
     return '';
   }
 
-  return formatDecimalForInput(storedTotalPrice / nights, 4);
+  return formatDecimalForInput(storedTotalPrice / nights);
 };
+
+const deriveTotalPriceForForm = (values = {}, mapped = {}) => {
+  if (hasValue(mapped.nightly_rate)) {
+    return computeAutomaticTotalPrice(mapped);
+  }
+
+  const storedTotalPrice = resolveStoredTotalPrice(values);
+  if (storedTotalPrice !== null) {
+    return formatDecimalForInput(storedTotalPrice);
+  }
+
+  return computeAutomaticTotalPrice(mapped);
+};
+
+const resolveInitialPriceSource = (values = {}) =>
+  hasValue(values.nightly_rate) || (!hasValue(values.total_price) && !hasValue(values.price))
+    ? 'nightly_rate'
+    : 'total_price';
 
 const normalizeReservationStatus = (status) => {
   const normalized = String(status || '').trim();
@@ -289,11 +332,11 @@ const toFormValues = (values = {}) => {
   Object.entries(values).forEach(([key, value]) => {
     if (value === null || value === undefined) return;
 
-    if (['price', 'remaining_amount', 'total_price'].includes(key)) {
+    if (['price', 'remaining_amount'].includes(key)) {
       return;
     }
 
-    if (['adults', 'children', 'nightly_rate', 'deposit_amount'].includes(key)) {
+    if (['adults', 'children', 'nightly_rate', 'total_price', 'deposit_amount'].includes(key)) {
       mapped[key] = String(value);
       return;
     }
@@ -320,6 +363,8 @@ const toFormValues = (values = {}) => {
     mapped.nightly_rate = deriveNightlyRateFromStoredTotal(values);
   }
 
+  mapped.total_price = deriveTotalPriceForForm(values, mapped);
+
   if (mapped.status === 'confirmed') {
     mapped.confirmation_method =
       values.status === 'booking' && !values.confirmation_method
@@ -338,7 +383,7 @@ const serializeFormValues = (values = {}) =>
     }, {}),
   );
 
-const toPayload = (values, totalPrice) => {
+const toPayload = (values) => {
   const normalizeNumber = (value) => {
     if (value === undefined || value === null || value === '') return null;
     return Number(value);
@@ -354,7 +399,7 @@ const toPayload = (values, totalPrice) => {
     property_id: values.property_id || null,
     room_id: values.room_id || null,
     nightly_rate: normalizeDecimalForPayload(values.nightly_rate),
-    total_price: normalizeDecimalForPayload(totalPrice),
+    total_price: normalizeDecimalForPayload(values.total_price),
     deposit_amount:
       values.status === 'deposit_paid'
         ? normalizeDecimalForPayload(values.deposit_amount) ?? 0
@@ -385,6 +430,7 @@ const validateForm = (values, t, derivedErrors) => {
   if (derivedErrors.email) return derivedErrors.email;
   if (derivedErrors.phone) return derivedErrors.phone;
   if (derivedErrors.nightlyRate) return derivedErrors.nightlyRate;
+  if (derivedErrors.totalPrice) return derivedErrors.totalPrice;
   if (derivedErrors.depositAmount) return derivedErrors.depositAmount;
   if (derivedErrors.notes) return derivedErrors.notes;
 
@@ -417,6 +463,7 @@ function ReservationFormDialog({
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const startDatePickerRef = useRef(null);
   const endDatePickerRef = useRef(null);
+  const priceSourceRef = useRef(resolveInitialPriceSource(initialValues));
   const [formValues, setFormValues] = useState(() => toFormValues(initialValues));
   const [baselineValues, setBaselineValues] = useState(() => toFormValues(initialValues));
   const [dateDisplayValues, setDateDisplayValues] = useState(() => {
@@ -439,6 +486,7 @@ function ReservationFormDialog({
 
   useEffect(() => {
     const nextValues = toFormValues(initialValues);
+    priceSourceRef.current = resolveInitialPriceSource(initialValues);
     setFormValues(nextValues);
     setBaselineValues(nextValues);
     setDateDisplayValues({
@@ -486,14 +534,15 @@ function ReservationFormDialog({
     [formValues.nightly_rate, t],
   );
 
-  const computedTotalPrice = useMemo(
+  const totalPriceErrorText = useMemo(
     () =>
-      computeAutomaticTotalPrice({
-        start_date: formValues.start_date,
-        end_date: formValues.end_date,
-        nightly_rate: formValues.nightly_rate,
-      }),
-    [formValues.end_date, formValues.nightly_rate, formValues.start_date],
+      validateDecimalField(
+        formValues.total_price,
+        t,
+        'reservationForm.errors.invalidTotalPrice',
+        'reservationForm.errors.negativeTotalPrice',
+      ),
+    [formValues.total_price, t],
   );
 
   const stayNights = useMemo(
@@ -507,8 +556,8 @@ function ReservationFormDialog({
   );
 
   const remainingAmount = useMemo(
-    () => computeRemainingAmount(computedTotalPrice, formValues.deposit_amount),
-    [computedTotalPrice, formValues.deposit_amount],
+    () => computeRemainingAmount(formValues.total_price, formValues.deposit_amount),
+    [formValues.deposit_amount, formValues.total_price],
   );
 
   const depositAmountErrorText = useMemo(() => {
@@ -524,14 +573,14 @@ function ReservationFormDialog({
     if (baseError) return baseError;
 
     const depositAmount = resolveSafeAmount(formValues.deposit_amount);
-    const totalPrice = resolveSafeAmount(computedTotalPrice);
+    const totalPrice = resolveSafeAmount(formValues.total_price);
 
     if (depositAmount > totalPrice) {
       return t('reservationForm.errors.depositGreaterThanTotal');
     }
 
     return null;
-  }, [computedTotalPrice, formValues.deposit_amount, isDepositPaid, t]);
+  }, [formValues.deposit_amount, formValues.total_price, isDepositPaid, t]);
 
   const notesErrorText = useMemo(() => {
     if (!formValues.notes) return null;
@@ -547,6 +596,7 @@ function ReservationFormDialog({
         email: emailErrorText,
         phone: phoneErrorText,
         nightlyRate: nightlyRateErrorText,
+        totalPrice: totalPriceErrorText,
         depositAmount: depositAmountErrorText,
         notes: notesErrorText,
       }),
@@ -556,6 +606,7 @@ function ReservationFormDialog({
       emailErrorText,
       phoneErrorText,
       nightlyRateErrorText,
+      totalPriceErrorText,
       depositAmountErrorText,
       notesErrorText,
     ],
@@ -616,6 +667,20 @@ function ReservationFormDialog({
 
   const handleChange = (event) => {
     const { name, value } = event.target;
+    if (name === 'nightly_rate' || name === 'total_price') {
+      priceSourceRef.current = name;
+      setFormValues((prev) =>
+        syncCompatiblePriceFields(
+          {
+            ...prev,
+            [name]: value,
+          },
+          name,
+        ),
+      );
+      return;
+    }
+
     setFormValues((prev) => ({
       ...prev,
       [name]: value,
@@ -641,10 +706,13 @@ function ReservationFormDialog({
     const parsedValue = parseDisplayDate(displayValue);
 
     setFormValues((prev) => {
-      const nextValues = ensureEndDateAfterStart({
-        ...prev,
-        [name]: parsedValue,
-      });
+      const nextValues = syncCompatiblePriceFields(
+        ensureEndDateAfterStart({
+          ...prev,
+          [name]: parsedValue,
+        }),
+        priceSourceRef.current,
+      );
 
       setDateDisplayValues((currentDisplayValues) => ({
         ...currentDisplayValues,
@@ -661,10 +729,13 @@ function ReservationFormDialog({
   const handleNativeDateChange = (event) => {
     const { name, value } = event.target;
     setFormValues((prev) => {
-      const nextValues = ensureEndDateAfterStart({
-        ...prev,
-        [name]: value,
-      });
+      const nextValues = syncCompatiblePriceFields(
+        ensureEndDateAfterStart({
+          ...prev,
+          [name]: value,
+        }),
+        priceSourceRef.current,
+      );
 
       setDateDisplayValues((currentDisplayValues) => ({
         ...currentDisplayValues,
@@ -722,7 +793,7 @@ function ReservationFormDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      await onSubmit(toPayload(formValues, computedTotalPrice));
+      await onSubmit(toPayload(formValues));
       return true;
     } catch (submissionError) {
       if (
@@ -1010,11 +1081,12 @@ function ReservationFormDialog({
                   label={t('reservationForm.fields.totalPrice')}
                   name="total_price"
                   type="text"
-                  value={computedTotalPrice}
+                  value={formValues.total_price}
+                  onChange={handleChange}
                   fullWidth
                   inputProps={{ inputMode: 'decimal' }}
-                  InputProps={{ readOnly: true }}
-                  helperText=" "
+                  error={Boolean(totalPriceErrorText)}
+                  helperText={totalPriceErrorText || ' '}
                 />
               </Grid>
             </Grid>
