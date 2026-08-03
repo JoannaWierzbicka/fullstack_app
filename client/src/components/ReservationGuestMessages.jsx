@@ -19,7 +19,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { fetchReservationMessagePreview } from '../api/reservationMessages.js';
@@ -45,6 +45,21 @@ const MESSAGE_TYPE_FLAGS = {
   deposit_received_confirmation: 'message_deposit_confirmation_enabled',
   booking_confirmation: 'message_booking_confirmation_enabled',
   custom_message: 'message_custom_enabled',
+};
+
+const ACTION_BUTTON_SX = {
+  minHeight: 36,
+  px: { xs: 1, sm: 1.5 },
+  fontSize: '0.8125rem',
+  lineHeight: 1.2,
+  whiteSpace: 'nowrap',
+  '& .MuiButton-startIcon': {
+    ml: 0,
+    mr: 0.5,
+  },
+  '& .MuiButton-startIcon svg': {
+    fontSize: 18,
+  },
 };
 
 export default function ReservationGuestMessages({ reservation }) {
@@ -183,6 +198,7 @@ function GuestMessagePreviewDialog({
   const [includeRules, setIncludeRules] = useState(false);
   const [includeCancellation, setIncludeCancellation] = useState(true);
   const [includeSummary, setIncludeSummary] = useState(true);
+  const [optionsType, setOptionsType] = useState('');
   const [preview, setPreview] = useState(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -191,7 +207,9 @@ function GuestMessagePreviewDialog({
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!open || !reservationId || !selectedType) return undefined;
+    if (!open || !reservationId || !selectedType || optionsType !== selectedType) {
+      return undefined;
+    }
 
     const controller = new AbortController();
     setLoading(true);
@@ -218,13 +236,27 @@ function GuestMessagePreviewDialog({
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [includeCancellation, includeRules, includeSummary, language, open, reservationId, selectedType, t]);
+  }, [
+    includeCancellation,
+    includeRules,
+    includeSummary,
+    language,
+    open,
+    optionsType,
+    reservationId,
+    selectedType,
+    t,
+  ]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setOptionsType('');
+      return;
+    }
     setIncludeRules(selectedType === 'deposit_request');
     setIncludeCancellation(selectedType !== 'custom_message');
     setIncludeSummary(selectedType !== 'custom_message');
+    setOptionsType(selectedType);
   }, [open, selectedType]);
 
   const readonly = !editing;
@@ -309,17 +341,32 @@ function GuestMessagePreviewDialog({
           />
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, py: 2 }}>
-        <Button onClick={onClose}>{t('reservationList.cancel')}</Button>
+      <DialogActions
+        sx={{
+          px: { xs: 2, sm: 3 },
+          py: 1.5,
+          gap: 1,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          '& > :not(style) ~ :not(style)': {
+            ml: 0,
+          },
+        }}
+      >
+        <Button size="small" onClick={onClose} sx={ACTION_BUTTON_SX}>
+          {t('reservationList.cancel')}
+        </Button>
         <Button
+          size="small"
           variant="outlined"
-          startIcon={<EditNoteOutlinedIcon />}
+          startIcon={<EditOutlinedIcon />}
           onClick={() => setEditing((current) => !current)}
           disabled={loading}
+          sx={ACTION_BUTTON_SX}
         >
           {editing ? t('guestMessages.previewMode') : t('guestMessages.edit')}
         </Button>
-        <Button variant="contained" disabled>
+        <Button size="small" variant="contained" disabled sx={ACTION_BUTTON_SX}>
           {t('guestMessages.sendDisabled')}
         </Button>
       </DialogActions>
